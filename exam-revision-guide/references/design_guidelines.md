@@ -66,6 +66,30 @@ seasoning:
 - When in doubt, write a paragraph instead of adding a component. Fun
   comes from clarity and momentum, not decoration.
 
+## Recap layer (optional)
+
+A recap layer is a five-minute reference pass for a reader short on time:
+the guide's key facts in compressed form, each block linked to the section
+that explains it. It is optional and the user chooses placement, top for
+cramming or end for review.
+
+It must hold to a few integrity rules:
+
+- Compression, not a second telling. The same facts in fewer words, with
+  no explanation and no examples beyond a word.
+- No new facts and no practice questions.
+- Every block points back to its section.
+- Bounded: about a five-minute read, roughly a tenth of the guide.
+- Acronyms are re-expanded when the recap opens the guide.
+- Printable and contrast-safe, like the rest of the guide.
+
+The form is the designer's choice: cards, a compact table, a definition
+list, columns, whatever fits the guide's own visual language. Dense layouts
+are appropriate here, so the prose-first rule above does not apply to this
+layer. One note: if every row uses bold labels, the validator's
+bold-density warning may fire. That warning is a heuristic and a recap is
+a legitimate exception; either accept it or label rows without bold.
+
 ## Quality bar (self-check before delivering)
 
 - Does every visual choice trace back to the material (math typeset, code
@@ -78,3 +102,5 @@ seasoning:
 - Is the component vocabulary consistent from the first chapter to the last?
 - Could you read any paragraph aloud without wincing at a stock phrase, in
   the guide's own language?
+- If a recap layer exists, could it be read alone in the five minutes it
+  promises, with every block pointing to its section?

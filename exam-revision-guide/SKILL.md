@@ -75,6 +75,8 @@ Positive rules:
   where most paragraphs open with a bold label reads like a form, not a
   guide.
 - Write to be understood, not to be complete. When in doubt, cut.
+- A recap layer may use fragments, lists, or tables instead of full
+  sentences. The dash rule and the banned shapes still apply there.
 
 Terminology:
 - Expand every acronym and course-specific term at its first use, in plain
@@ -84,6 +86,8 @@ Terminology:
 - If the course and the wider literature use different acronyms for the
   same concept, expand the course's form at first use and give the widely
   used English equivalent once.
+- A recap layer that opens the guide re-expands the acronyms it uses,
+  since some readers start there. That bounded duplication is intentional.
 - Never name a section with a course code ("II-3", "Unit 4-A"). Name it
   with the idea; keep the code as a small cross-reference when it helps
   the reader find the matching slide.
@@ -284,6 +288,14 @@ answers hidden until recall, consistent internal vocabulary). Those are
 starting points, not a contract. The design should look like it was made
 for this subject.
 
+**Offer the recap layer.** A recap layer is a short reference pass over the
+guide's key facts, meant to be read in about five minutes, with links back
+into the full sections. Ask whether the user wants one and where: at the
+top, for cramming, or at the end, as a review after learning. Recommend it
+when the guide is long enough that revisiting it is hard, and ask without
+pushing for short guides. Accept a no. Its form is the designer's choice,
+like everything else in the guide.
+
 **Then confirm with the user:** state the dependency-ordered build order
 from step 5 (especially if it diverges from the course's own chapter
 order), the presentation direction in one or two lines, and whether to
@@ -333,7 +345,8 @@ For each concept:
   reappears later, use a single line and a link back, never a fresh
   explanation. No summary box that restates its own section, and no
   teaching the same definition three times (prose, then table, then
-  answer).
+  answer). The recap layer is the one sanctioned exception, and only
+  because it compresses and links instead of explaining.
 - Explicitly call out common confusions where the exams show students
   predictably mix up two similar concepts, with a treatment distinct from
   ordinary prose.
@@ -341,6 +354,15 @@ For each concept:
 Once the design's component vocabulary is set, reuse the same markup and
 classes for the same kind of content across the whole guide. The design
 may be invented, but drifting mid-build is not.
+
+If the user asked for a recap layer, write it last, once every chapter
+exists, so its facts match the guide and its links resolve. Build it from
+the finished guide, not from the source digests or memory. Keep it to
+compression: the guide's own facts in fewer words, never a second
+explanation, never a new fact, and never a practice question. Every block
+links back to the section that explains it. The recap is subject content,
+not meta, so it does not count toward the meta budget. Insert it at the
+agreed position and add its navigation entry in the same pass.
 
 After the first chunk, pause and point the user at the file: save it where
 they can open it (the working directory, or a path they name) and give
@@ -372,10 +394,11 @@ three passes by hand:
   gets rewritten, not patched. Rewrite stock phrases in the guide's own
   language, using the Voice section's shapes as the reference.
 - Acronym audit: list every acronym and course code, confirm each is
-  expanded at first use in plain words, and confirm no section title is a
-  course code.
-- Repetition audit: confirm each key concept has one home, and that
-  practice answers point back to it instead of re-teaching it.
+  expanded at first use in plain words (including the recap layer, when it
+  opens the guide), and confirm no section title is a course code.
+- Repetition audit: confirm each key concept has one home, that the recap
+  layer only compresses and links, and that practice answers point back
+  instead of re-teaching.
 
 ### 10. Deliver and disclose gaps honestly
 Save the final file to the working directory (or the path the user named)

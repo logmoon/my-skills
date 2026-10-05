@@ -10,6 +10,7 @@ toward what the student's exams test.
 The skill maps concept dependencies before writing, so the guide follows a
 learning order instead of slide order. Practice questions come only from real
 exam papers or slide activities, and answers stay hidden for self-testing.
+An optional five-minute recap layer supports last-minute revision.
 The visual design is chosen per guide from the source material, so formulas,
 code, diagrams, and case law each get a fitting treatment. A validator checks
 structure, accessibility, and prose style before delivery.
