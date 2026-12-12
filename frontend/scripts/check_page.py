@@ -4,19 +4,19 @@
 Usage:
   python check_page.py --url http://127.0.0.1:5173
   python check_page.py --url http://127.0.0.1:5173 \
-      --width 390 --width 768 --width 1440 \
-      --screenshot /tmp/opencode/page.png
-
+      --width 390 --width 768 --width 1440
   python check_page.py --url http://127.0.0.1:5173 --measure
 
 The script prints JSON. It uses Chromium with --no-sandbox so it also works
 inside a container or a bubblewrap sandbox. It does not click or submit
 anything; script those flows separately.
 
-With --measure it also writes DOM layout evidence next to each screenshot
-(`page.measure.json`, or `page-<width>.measure.json` for multiple widths) and,
-when there are findings, an annotated screenshot
-(`page.annotated.png` or `page-<width>.annotated.png`).
+The default screenshot path is under the OS temp directory. With --measure
+it also writes, next to each screenshot:
+
+  page.flags.json          all flags, selectors, and paths; read this first
+  page.measure.json        full element evidence; drill-down only
+  page.annotated.png       visual evidence when there are flags
 """
 
 from __future__ import annotations
@@ -24,10 +24,12 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import tempfile
 from pathlib import Path
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 MEASURE_JS = SCRIPT_DIR / "measure_page.js"
+DEFAULT_SCREENSHOT = Path(tempfile.gettempdir()) / "opencode" / "page.png"
 
 try:
     from playwright.sync_api import TimeoutError as PlaywrightTimeout
@@ -52,8 +54,8 @@ def _parse_args() -> argparse.Namespace:
     parser.add_argument("--height", type=int, default=900,
                         help="Viewport height (default: 900)")
     parser.add_argument(
-        "--screenshot", default="/tmp/opencode/page.png",
-        help="Screenshot base path (default: /tmp/opencode/page.png)")
+        "--screenshot", default=str(DEFAULT_SCREENSHOT),
+        help=f"Screenshot base path (default: {DEFAULT_SCREENSHOT})")
     parser.add_argument(
         "--wait", type=int, default=0,
         help="Extra milliseconds to wait after network idle")
@@ -94,6 +96,7 @@ def main() -> int:
 
     console: list[str] = []
     page_errors: list[str] = []
+    measurement_errors: list[str] = []
     failed: list[str] = []
     screenshots: list[str] = []
     measurements: list[dict] = []
@@ -195,15 +198,48 @@ def main() -> int:
                                 json.dumps(
                                     evidence, indent=2, sort_keys=True),
                                 encoding="utf-8")
+                            flags_path = target.with_name(
+                                f"{target.stem}.flags.json")
+                            flags_doc = {
+                                "schema": "my-skills/frontend/flags@1",
+                                "url": evidence.get("url", page.url),
+                                "title": evidence.get("title", title),
+                                "width": width,
+                                "viewport": evidence.get("viewport"),
+                                "summary": evidence.get("summary", {}),
+                                "flags": evidence.get("flags", []),
+                                "files": {
+                                    "measure": str(measure_path),
+                                    "screenshot": str(target),
+                                    "annotated": evidence.get("annotated"),
+                                },
+                            }
+                            flags_path.write_text(
+                                json.dumps(
+                                    flags_doc, indent=2, sort_keys=True),
+                                encoding="utf-8")
                             measurements.append({
                                 "width": width,
                                 "file": str(measure_path),
+                                "flags_file": str(flags_path),
                                 "annotated": evidence["annotated"],
                                 "summary": evidence.get("summary", {}),
-                                "flags": evidence.get("flags", [])[:8],
+                                "flags": [
+                                    {
+                                        key: flag.get(key)
+                                        for key in (
+                                            "id",
+                                            "kind",
+                                            "confidence",
+                                            "message",
+                                            "selectors",
+                                        )
+                                    }
+                                    for flag in evidence.get("flags", [])[:8]
+                                ],
                             })
                         except Exception as error:  # noqa: BLE001
-                            page_errors.append(
+                            measurement_errors.append(
                                 f"measurement failed at {width}px: {error}")
                 except Exception as error:  # noqa: BLE001 - report, do not crash
                     page_errors.append(
@@ -221,13 +257,15 @@ def main() -> int:
         "screenshots": screenshots,
         "console": _unique(console),
         "page_errors": _unique(page_errors),
+        "measurement_errors": _unique(measurement_errors),
         "failed_requests": _unique(failed),
         "selector_text": selector_text,
     }
     if args.measure:
         result["measurements"] = measurements
     print(json.dumps(result, indent=2, sort_keys=True))
-    return 0 if not page_errors and not failed else 1
+    ok = not page_errors and not failed and not measurement_errors
+    return 0 if ok else 1
 
 
 if __name__ == "__main__":

@@ -26,8 +26,7 @@ Use the skill's `scripts/check_page.py` when Playwright is available:
 ```sh
 python <skill-dir>/scripts/check_page.py \
   --url http://127.0.0.1:5173 \
-  --width 390 --width 768 --width 1440 \
-  --screenshot /tmp/opencode/page.png
+  --width 390 --width 768 --width 1440
 ```
 
 Resolve `<skill-dir>` from the skill's support files; the `skill_view` header
@@ -42,10 +41,12 @@ trusted pages; the outer sandbox is the boundary. Exit code 1 means a page
 error or a failed request; console errors are reported as evidence, not an
 automatic failure.
 
-Add `--measure` for visual changes. It writes `page.measure.json` (or
-`page-<width>.measure.json` for multiple widths) and an annotated screenshot
-next to each capture. Read the summary first; the schema and flag meanings are
-in `measurement.md`.
+Add `--measure` for visual changes. It writes `page.flags.json` (all flags,
+selectors, and paths), `page.measure.json` (full element evidence), and an
+annotated screenshot next to each capture. Read the flags file first; use the
+measure file only to drill into a specific element. The schema and flag
+meanings are in `measurement.md`. The default screenshot path is under the OS
+temp directory; pass `--screenshot` to choose another.
 
 If Playwright is not available, use your agent's browser tool in snapshot or
 screenshot mode. A snapshot includes visible text, links, console errors, and
@@ -98,10 +99,11 @@ A screenshot is evidence, not decoration. Check:
 - overflow and clipping;
 - whether the screen belongs to the same product as its siblings.
 
-If you ran with `--measure`, read the flags and the annotated screenshot.
-Treat flags as candidates: confirm them visually or in the DOM before
-changing code. Do not accept "it looks fine" without looking. Do not accept a
-screenshot as proof of a click path.
+If you ran with `--measure`, read `*.flags.json` and the annotated
+screenshot. Use the selectors to locate elements. Treat flags as candidates:
+confirm them visually or in the DOM before changing code. Do not accept "it
+looks fine" without looking. Do not accept a screenshot as proof of a click
+path.
 
 ## 8. Definition of done
 - Check and build pass.

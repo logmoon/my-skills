@@ -109,10 +109,11 @@ errors, page errors, and failed requests. If Playwright is not available,
 use your agent's browser tool in snapshot or screenshot mode. Neither one
 proves a click path; script the primary flow or test it manually.
 
-For visual changes, add `--measure`. It writes DOM layout evidence
-(`*.measure.json`) and an annotated screenshot next to each capture. Read the
-summary and top flags before deciding what is wrong, and confirm each flag
-visually. See `references/measurement.md`.
+For visual changes, add `--measure`. It writes `*.flags.json` (all flags,
+selectors, and paths), `*.measure.json` (full element evidence), and an
+annotated screenshot next to each capture. Read the summary and flags file;
+do not load the full measure file unless you need one element by ID. Confirm
+each flag visually. See `references/measurement.md`.
 
 Check at three widths:
 - narrow phone, around 390px;

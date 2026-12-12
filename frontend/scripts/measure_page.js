@@ -137,6 +137,10 @@
     if (area <= 0) return false;
     let node = element;
     while (node && node !== document.body) {
+      for (const pseudo of ['::before', '::after']) {
+        const style = getComputedStyle(node, pseudo);
+        if (style.backgroundImage && style.backgroundImage !== 'none') return true;
+      }
       for (const media of node.querySelectorAll('img, video, canvas, picture')) {
         const box = media.getBoundingClientRect();
         const width = Math.min(rect.right, box.right) - Math.max(rect.left, box.left);
@@ -148,22 +152,59 @@
     return false;
   }
 
-  function contentRect(element) {
-    const range = document.createRange();
-    range.selectNodeContents(element);
-    const text = range.getBoundingClientRect();
-    const box = element.getBoundingClientRect();
-    const left = Math.max(text.left, box.left);
-    const top = Math.max(text.top, box.top);
-    const right = Math.min(text.right, box.right);
-    const bottom = Math.min(text.bottom, box.bottom);
-    if (right <= left || bottom <= top) return { x: 0, y: 0, w: 0, h: 0 };
-    return {
-      x: left + window.scrollX,
-      y: top + window.scrollY,
-      w: right - left,
-      h: bottom - top,
-    };
+  function cssEscape(value) {
+    if (window.CSS && CSS.escape) return CSS.escape(value);
+    return String(value).replace(/[^a-zA-Z0-9_-]/g, '\\$&');
+  }
+
+  function uniqueSelector(selector) {
+    try {
+      return document.querySelectorAll(selector).length === 1;
+    } catch {
+      return false;
+    }
+  }
+
+  function selectorFor(element) {
+    const tag = element.tagName.toLowerCase();
+    if (element.id && uniqueSelector(`#${cssEscape(element.id)}`)) {
+      return `#${cssEscape(element.id)}`;
+    }
+    for (const attr of ['data-testid', 'data-test', 'data-qa']) {
+      const value = element.getAttribute(attr);
+      if (!value) continue;
+      const escaped = value.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+      const selector = `[${attr}="${escaped}"]`;
+      if (uniqueSelector(selector)) return selector;
+    }
+    const classes = (element.getAttribute('class') || '').split(/\s+/).filter(Boolean).slice(0, 3);
+    if (classes.length) {
+      const selector = `${tag}.${classes.map(cssEscape).join('.')}`;
+      if (selector.length <= 80 && uniqueSelector(selector)) return selector;
+    }
+    const parts = [];
+    let node = element;
+    while (node && node.nodeType === 1 && parts.length < 8) {
+      if (node.id && uniqueSelector(`#${cssEscape(node.id)}`)) {
+        parts.unshift(`#${cssEscape(node.id)}`);
+        break;
+      }
+      const name = node.tagName.toLowerCase();
+      let index = 1;
+      let sibling = node.previousElementSibling;
+      while (sibling) {
+        index += 1;
+        sibling = sibling.previousElementSibling;
+      }
+      parts.unshift(`${name}:nth-child(${index})`);
+      if (uniqueSelector(parts.join(' > '))) break;
+      node = node.parentElement;
+    }
+    return parts.join(' > ');
+  }
+
+  function snippetFor(element) {
+    return (element.outerHTML || '').replace(/\s+/g, ' ').trim().slice(0, 220);
   }
 
   function roleOf(element) {
@@ -182,6 +223,7 @@
 
   function isVisible(element, style, rect) {
     if (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) === 0) return false;
+    if (style.position === 'absolute' && (style.clip !== 'auto' || style.clipPath !== 'none')) return false;
     if (rect.width < 2 || rect.height < 2) return false;
     const pageTop = rect.top + window.scrollY;
     const pageLeft = rect.left + window.scrollX;
@@ -268,6 +310,8 @@
         role: roleOf(item.element),
         interactive: item.interactive,
         text: item.text,
+        selector: selectorFor(item.element),
+        snippet: snippetFor(item.element),
         rect: {
           x: px(item.rect.left + scrollX),
           y: px(item.rect.top + scrollY),
@@ -277,6 +321,7 @@
         parent: null,
         style: {
           display: style.display,
+          position: style.position,
           font_size: parseFloat(style.fontSize) || null,
           font_weight: parseInt(style.fontWeight, 10) || null,
           line_height: style.lineHeight === 'normal' ? null : parseFloat(style.lineHeight) || null,
@@ -489,24 +534,39 @@
     }
     const gapValues = Array.from(gapCounts.values()).sort((a, b) => b.count - a.count || a.value - b.value);
 
-    for (let i = 0; i < gapValues.length; i += 1) {
-      for (let j = i + 1; j < gapValues.length; j += 1) {
-        if (gapValues[i].count < 2 || gapValues[j].count < 2) continue;
-        if (gapValues[i].value < 4 || gapValues[j].value < 4) continue;
-        const difference = Math.abs(gapValues[i].value - gapValues[j].value);
-        if (difference <= 0 || difference > 1) continue;
-        flags.push({
-          kind: 'near_duplicate_spacing',
-          confidence: 0.65,
-          element_ids: [...new Set([
-            ...gapValues[i].examples.flatMap((gap) => [gap.a, gap.b]),
-            ...gapValues[j].examples.flatMap((gap) => [gap.a, gap.b]),
-          ])].slice(0, 4),
-          evidence: { values_px: [gapValues[i].value, gapValues[j].value], counts: [gapValues[i].count, gapValues[j].count] },
-          message: `${gapValues[i].value}px and ${gapValues[j].value}px spacing both repeat`,
-        });
+    const sortedGaps = gapValues.slice().sort((a, b) => a.value - b.value);
+    let spacingGroup = [];
+    const flushSpacing = () => {
+      if (spacingGroup.length !== 2) return;
+      const [a, b] = spacingGroup;
+      flags.push({
+        kind: 'near_duplicate_spacing',
+        confidence: 0.65,
+        element_ids: [...new Set([
+          ...a.examples.flatMap((gap) => [gap.a, gap.b]),
+          ...b.examples.flatMap((gap) => [gap.a, gap.b]),
+        ])].slice(0, 4),
+        evidence: { values_px: [a.value, b.value], counts: [a.count, b.count] },
+        message: `${a.value}px and ${b.value}px spacing both repeat`,
+      });
+    };
+    let previousGap = null;
+    for (const gap of sortedGaps) {
+      if (gap.count < 2 || gap.value < 4) {
+        flushSpacing();
+        spacingGroup = [];
+        previousGap = null;
+        continue;
       }
+      if (previousGap !== null && gap.value - previousGap <= 1) {
+        spacingGroup.push(gap);
+      } else {
+        flushSpacing();
+        spacingGroup = [gap];
+      }
+      previousGap = gap.value;
     }
+    flushSpacing();
 
     const alignment = [];
     const aligned = new Set();
@@ -570,6 +630,12 @@
         || (entry.style.font_size >= 18.66 && entry.style.font_weight >= 700);
       const required = large ? 3 : 4.5;
       if (ratio >= required - 0.05) continue;
+      if (ratio < 1.2) {
+        const textLum = luminance(fg);
+        const backdropLum = luminance(background);
+        if ((textLum > 0.9 && backdropLum > 0.9)
+          || (textLum < 0.1 && backdropLum < 0.1)) continue;
+      }
       const foregroundText = colorText(foreground);
       const key = `${foregroundText}|${entry.style.background}|${required}`;
       const record = contrastGroups.get(key) || {
@@ -610,6 +676,8 @@
       if ((style.webkitLineClamp && style.webkitLineClamp !== 'none')
         || (style.lineClamp && style.lineClamp !== 'none')) continue;
       const maxHeightSet = style.maxHeight !== 'none' && parseFloat(style.maxHeight) > 0;
+      if (style.whiteSpace === 'nowrap'
+        && item.element.scrollWidth > item.element.clientWidth * 4) continue;
       if (item.element.scrollWidth > item.element.clientWidth + 1
         && ['hidden', 'clip'].includes(style.overflowX)
         && item.element.clientWidth > 0) {
@@ -657,32 +725,6 @@
       }
     }
 
-    const textElements = elements
-      .filter(({ entry }) => entry.text.length >= 2 && entry.style.display !== 'inline')
-      .map(({ item, entry }) => ({ item, entry, ink: contentRect(item.element) }))
-      .filter(({ ink }) => ink.w > 1 && ink.h > 1);
-    for (let i = 0; i < textElements.length; i += 1) {
-      for (let j = i + 1; j < textElements.length; j += 1) {
-        const one = textElements[i];
-        const two = textElements[j];
-        if (one.item.element.contains(two.item.element) || two.item.element.contains(one.item.element)) continue;
-        const a = one.ink;
-        const b = two.ink;
-        const width = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
-        const height = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
-        if (width <= 0 || height <= 0) continue;
-        const overlap = width * height;
-        if (overlap < Math.min(a.w * a.h, b.w * b.h) * 0.25) continue;
-        flags.push({
-          kind: 'text_overlap',
-          confidence: 0.6,
-          element_ids: [one.entry.id, two.entry.id],
-          evidence: { overlap_px: px(overlap) },
-          message: 'text boxes overlap',
-        });
-      }
-    }
-
     const pageOverflow = document.documentElement.scrollWidth > window.innerWidth + 1;
     const overflowIds = elements
       .filter(({ entry }) => entry.rect.x + entry.rect.w > window.innerWidth + 1)
@@ -708,7 +750,16 @@
       deduped.push(flag);
     }
     deduped.sort((a, b) => b.confidence - a.confidence);
-    const finalFlags = deduped.slice(0, 24).map((flag, index) => ({ ...flag, id: `f${index + 1}` }));
+    const elementById = new Map(publicElements.map((element) => [element.id, element]));
+    const finalFlags = deduped.slice(0, 24).map((flag, index) => {
+      const ids = flag.element_ids || [];
+      return {
+        ...flag,
+        id: `f${index + 1}`,
+        selectors: ids.map((id) => elementById.get(id)?.selector).filter(Boolean),
+        snippet: ids.length ? elementById.get(ids[0])?.snippet || null : null,
+      };
+    });
 
     const byKind = {};
     for (const flag of finalFlags) byKind[flag.kind] = (byKind[flag.kind] || 0) + 1;
