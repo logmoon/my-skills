@@ -146,6 +146,11 @@
   function isVisible(element, style, rect) {
     if (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) === 0) return false;
     if (rect.width < 2 || rect.height < 2) return false;
+    const pageTop = rect.top + window.scrollY;
+    const pageLeft = rect.left + window.scrollX;
+    if (pageTop + rect.height < 0 || pageLeft + rect.width < 0) return false;
+    if (pageTop > document.documentElement.scrollHeight + 100) return false;
+    if (pageLeft > document.documentElement.scrollWidth + 100) return false;
     if (element.tagName === 'SCRIPT' || element.tagName === 'STYLE' || element.tagName === 'NOSCRIPT') return false;
     if (element.namespaceURI === 'http://www.w3.org/2000/svg' && element.tagName.toLowerCase() !== 'svg') return false;
     return true;
@@ -346,20 +351,9 @@
 
     const gaps = [];
     const paddingValues = [];
-    const paddingGroups = new Map();
     for (const { entry } of elements) {
-      const groupKey = `${entry.tag}:${entry.role}`;
       for (const side of ['top', 'right', 'bottom', 'left']) {
-        const value = entry.style.padding[side];
-        if (value <= 0) continue;
-        paddingValues.push(value);
-        if (!paddingGroups.has(groupKey)) paddingGroups.set(groupKey, new Map());
-        const group = paddingGroups.get(groupKey);
-        const key = rounded(value);
-        const record = group.get(key) || { value: key, count: 0, ids: [] };
-        record.count += 1;
-        if (record.ids.length < 3 && !record.ids.includes(entry.id)) record.ids.push(entry.id);
-        group.set(key, record);
+        if (entry.style.padding[side] > 0) paddingValues.push(entry.style.padding[side]);
       }
     }
     const paddingCounts = new Map();
@@ -399,6 +393,41 @@
         const b = byX[index + 1].entry;
         const overlap = Math.min(a.rect.y + a.rect.h, b.rect.y + b.rect.h) - Math.max(a.rect.y, b.rect.y);
         if (overlap > Math.min(a.rect.h, b.rect.h) * 0.5) addGap(parentId, a, b, 'x');
+      }
+
+      const localPadding = new Map();
+      for (const { item, entry } of kids) {
+        const groupKey = `${entry.tag}:${entry.role}`;
+        if (!localPadding.has(groupKey)) localPadding.set(groupKey, new Map());
+        const group = localPadding.get(groupKey);
+        for (const side of ['top', 'right', 'bottom', 'left']) {
+          const value = entry.style.padding[side];
+          if (value <= 0) continue;
+          const key = rounded(value);
+          const record = group.get(key) || { value: key, count: 0, ids: [], tokens: new Set() };
+          record.count += 1;
+          if (record.ids.length < 3 && !record.ids.includes(entry.id)) record.ids.push(entry.id);
+          for (const token of item.element.classList) record.tokens.add(token);
+          group.set(key, record);
+        }
+      }
+      for (const group of localPadding.values()) {
+        const values = Array.from(group.values()).sort((a, b) => b.count - a.count || a.value - b.value);
+        for (let i = 0; i < values.length; i += 1) {
+          for (let j = i + 1; j < values.length; j += 1) {
+            if (values[i].count < 2 || values[j].count < 2) continue;
+            if (![...values[i].tokens].some((token) => values[j].tokens.has(token))) continue;
+            const difference = Math.abs(values[i].value - values[j].value);
+            if (difference <= 0 || difference > 2) continue;
+            flags.push({
+              kind: 'near_duplicate_padding',
+              confidence: 0.6,
+              element_ids: [...new Set([...values[i].ids, ...values[j].ids])].slice(0, 4),
+              evidence: { parent: parentId, values_px: [values[i].value, values[j].value], counts: [values[i].count, values[j].count] },
+              message: `${values[i].value}px and ${values[j].value}px padding both repeat`,
+            });
+          }
+        }
       }
     }
 
@@ -443,24 +472,6 @@
       });
     }
 
-    for (const group of paddingGroups.values()) {
-      const values = Array.from(group.values()).sort((a, b) => b.count - a.count || a.value - b.value);
-      for (let i = 0; i < values.length; i += 1) {
-        for (let j = i + 1; j < values.length; j += 1) {
-          if (values[i].count < 2 || values[j].count < 2) continue;
-          const difference = Math.abs(values[i].value - values[j].value);
-          if (difference <= 0 || difference > 2) continue;
-          flags.push({
-            kind: 'near_duplicate_padding',
-            confidence: 0.55,
-            element_ids: [...new Set([...values[i].ids, ...values[j].ids])].slice(0, 4),
-            evidence: { values_px: [values[i].value, values[j].value], counts: [values[i].count, values[j].count] },
-            message: `${values[i].value}px and ${values[j].value}px padding both repeat`,
-          });
-        }
-      }
-    }
-
     const alignment = [];
     const aligned = new Set();
     for (const [parentId, kids] of children) {
@@ -490,6 +501,7 @@
       }
     }
 
+    const contrastGroups = new Map();
     for (const { item, entry } of elements) {
       if (!entry.text || !entry.style.font_size) continue;
       if (item.element.closest('[disabled],[aria-disabled="true"]')) continue;
@@ -503,18 +515,46 @@
         || (entry.style.font_size >= 18.66 && entry.style.font_weight >= 700);
       const required = large ? 3 : 4.5;
       if (ratio >= required - 0.05) continue;
+      const foregroundText = colorText(foreground);
+      const key = `${foregroundText}|${entry.style.background}|${required}`;
+      const record = contrastGroups.get(key) || {
+        foreground: foregroundText,
+        background: entry.style.background,
+        ratio: px(ratio),
+        required,
+        count: 0,
+        ids: [],
+        sizes: new Set(),
+      };
+      record.count += 1;
+      if (record.ids.length < 4) record.ids.push(entry.id);
+      record.sizes.add(entry.style.font_size);
+      contrastGroups.set(key, record);
+    }
+    for (const record of contrastGroups.values()) {
       flags.push({
         kind: 'low_contrast',
         confidence: 0.9,
-        element_ids: [entry.id],
-        evidence: { ratio: px(ratio), required, font_size_px: entry.style.font_size, foreground: colorText(foreground), background: entry.style.background },
-        message: `${px(ratio)}:1 contrast, needs ${required}:1`,
+        element_ids: record.ids,
+        evidence: {
+          ratio: record.ratio,
+          required: record.required,
+          foreground: record.foreground,
+          background: record.background,
+          count: record.count,
+          font_sizes_px: Array.from(record.sizes).sort((a, b) => a - b),
+        },
+        message: `${record.ratio}:1 contrast, needs ${record.required}:1${record.count > 1 ? ` (${record.count} elements)` : ''}`,
       });
     }
 
     for (const { item, entry } of elements) {
       if (!entry.text) continue;
       const style = item.style;
+      if (style.textOverflow === 'ellipsis') continue;
+      if ((style.webkitLineClamp && style.webkitLineClamp !== 'none')
+        || (style.lineClamp && style.lineClamp !== 'none')) continue;
+      const maxHeightSet = style.maxHeight !== 'none' && parseFloat(style.maxHeight) > 0;
       if (item.element.scrollWidth > item.element.clientWidth + 1
         && ['hidden', 'clip'].includes(style.overflowX)
         && item.element.clientWidth > 0) {
@@ -526,7 +566,8 @@
           message: 'text is clipped horizontally',
         });
       }
-      if (item.element.scrollHeight > item.element.clientHeight + 1
+      if (!maxHeightSet
+        && item.element.scrollHeight > item.element.clientHeight + 1
         && ['hidden', 'clip'].includes(style.overflowY)
         && item.element.clientHeight > 0) {
         flags.push({
@@ -542,18 +583,18 @@
     if (window.innerWidth <= 500) {
       for (const { item, entry } of elements) {
         if (!entry.interactive || !item.element.matches(TARGETS)) continue;
-        if (entry.rect.w >= 44 && entry.rect.h >= 44) continue;
+        if (entry.rect.w >= 24 && entry.rect.h >= 24) continue;
         flags.push({
           kind: 'small_touch_target',
           confidence: 0.8,
           element_ids: [entry.id],
-          evidence: { width_px: entry.rect.w, height_px: entry.rect.h, recommended_px: 44 },
+          evidence: { width_px: entry.rect.w, height_px: entry.rect.h, minimum_px: 24 },
           message: `${entry.rect.w}x${entry.rect.h}px touch target`,
         });
       }
     }
 
-    const textElements = elements.filter(({ entry }) => entry.text.length >= 2);
+    const textElements = elements.filter(({ entry }) => entry.text.length >= 2 && entry.style.display !== 'inline');
     for (let i = 0; i < textElements.length; i += 1) {
       for (let j = i + 1; j < textElements.length; j += 1) {
         const one = textElements[i];

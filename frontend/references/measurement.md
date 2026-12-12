@@ -39,11 +39,13 @@ annotated screenshot.
 - `near_duplicate_padding`: two padding values within 2px both repeat in the
   same element type.
 - `near_duplicate_color`: two used colors within delta-E 3.
-- `low_contrast`: text below WCAG AA for its size and weight.
+- `low_contrast`: text below WCAG AA for its size and weight, grouped by
+  foreground/background pair.
 - `alignment_offset`: sibling edges 1-3px apart in a group of three or more.
 - `text_clipped`: hidden or clipped overflow on text.
 - `text_overlap`: text boxes overlap.
-- `small_touch_target`: interactive target under 44px at mobile width.
+- `small_touch_target`: interactive target under 24px at mobile width
+  (WCAG 2.2 AA minimum).
 - `horizontal_overflow`: the page scrolls sideways.
 
 ## How to use it
@@ -59,7 +61,8 @@ annotated screenshot.
 ## Limits
 
 - Text over images, gradients, and opacity is marked unknown and skipped for
-  contrast.
+  contrast. Intentional truncation (`text-overflow: ellipsis`, line-clamp, or
+  `max-height` plus hidden overflow) is not flagged as clipped.
 - Shadow DOM and iframes are not measured.
 - Static layout only: no hover, focus, disabled states, motion, or scrolling.
 - Animations and transitions can shift rects; capture a settled state.
