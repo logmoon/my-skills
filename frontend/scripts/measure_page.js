@@ -14,22 +14,28 @@
 
   function parseColor(value) {
     if (!value || value === 'transparent') return null;
-    canvas.fillStyle = '#000';
-    canvas.fillStyle = value;
-    const out = canvas.fillStyle;
-    if (out.startsWith('#')) {
+    const rgb = value.match(/rgba?\(([^)]+)\)/);
+    if (rgb) {
+      const parts = rgb[1].split(',').map((part) => parseFloat(part));
+      if (parts.length < 3 || parts.some((part) => Number.isNaN(part))) return null;
+      return { r: parts[0], g: parts[1], b: parts[2], a: parts.length > 3 ? parts[3] : 1 };
+    }
+    const srgb = value.match(/color\(srgb\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)(?:\s*\/\s*([\d.]+))?\)/);
+    if (srgb) {
       return {
-        r: parseInt(out.slice(1, 3), 16),
-        g: parseInt(out.slice(3, 5), 16),
-        b: parseInt(out.slice(5, 7), 16),
-        a: 1,
+        r: parseFloat(srgb[1]) * 255,
+        g: parseFloat(srgb[2]) * 255,
+        b: parseFloat(srgb[3]) * 255,
+        a: srgb[4] === undefined ? 1 : parseFloat(srgb[4]),
       };
     }
-    const match = out.match(/rgba?\(([^)]+)\)/);
-    if (!match) return null;
-    const parts = match[1].split(',').map((part) => parseFloat(part));
-    if (parts.length < 3 || parts.some((part) => Number.isNaN(part))) return null;
-    return { r: parts[0], g: parts[1], b: parts[2], a: parts.length > 3 ? parts[3] : 1 };
+    canvas.clearRect(0, 0, 1, 1);
+    canvas.fillStyle = '#000';
+    canvas.fillStyle = value;
+    canvas.fillRect(0, 0, 1, 1);
+    const data = canvas.getImageData(0, 0, 1, 1).data;
+    if (data[3] === 0) return null;
+    return { r: data[0], g: data[1], b: data[2], a: data[3] / 255 };
   }
 
   function hex(color) {
@@ -117,6 +123,7 @@
   }
 
   function directText(element) {
+    if (parseFloat(getComputedStyle(element).textIndent) < -100) return '';
     let text = '';
     for (const node of element.childNodes) {
       if (node.nodeType === Node.TEXT_NODE) text += ` ${node.nodeValue}`;
@@ -124,9 +131,39 @@
     return text.replace(/\s+/g, ' ').trim().slice(0, TEXT_LIMIT);
   }
 
-  function visibleText(element) {
-    return (element.innerText || element.textContent || '')
-      .replace(/\s+/g, ' ').trim().slice(0, TEXT_LIMIT);
+  function hasMediaBehind(element) {
+    const rect = element.getBoundingClientRect();
+    const area = rect.width * rect.height;
+    if (area <= 0) return false;
+    let node = element;
+    while (node && node !== document.body) {
+      for (const media of node.querySelectorAll('img, video, canvas, picture')) {
+        const box = media.getBoundingClientRect();
+        const width = Math.min(rect.right, box.right) - Math.max(rect.left, box.left);
+        const height = Math.min(rect.bottom, box.bottom) - Math.max(rect.top, box.top);
+        if (width > 0 && height > 0 && width * height > area * 0.5) return true;
+      }
+      node = node.parentElement;
+    }
+    return false;
+  }
+
+  function contentRect(element) {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    const text = range.getBoundingClientRect();
+    const box = element.getBoundingClientRect();
+    const left = Math.max(text.left, box.left);
+    const top = Math.max(text.top, box.top);
+    const right = Math.min(text.right, box.right);
+    const bottom = Math.min(text.bottom, box.bottom);
+    if (right <= left || bottom <= top) return { x: 0, y: 0, w: 0, h: 0 };
+    return {
+      x: left + window.scrollX,
+      y: top + window.scrollY,
+      w: right - left,
+      h: bottom - top,
+    };
   }
 
   function roleOf(element) {
@@ -166,7 +203,7 @@
       const count = end - start + 1;
       if (count < minimum) continue;
       const spread = sorted[end].value - sorted[start].value;
-      if (spread <= 0.5) continue;
+      if (spread < 1) continue;
       const ids = sorted.slice(start, end + 1).map((item) => item.id);
       const key = ids.join(',');
       if (seen.has(key)) continue;
@@ -191,10 +228,9 @@
       const rect = element.getBoundingClientRect();
       if (!isVisible(element, style, rect)) continue;
       if (element === document.body || element === document.documentElement) continue;
-      if (!element.matches(INTERACTIVE) && element.closest(INTERACTIVE)) continue;
 
       const interactive = element.matches(INTERACTIVE);
-      const text = interactive ? visibleText(element) || directText(element) : directText(element);
+      const text = directText(element);
       const ownBackground = parseColor(style.backgroundColor);
       const borderWidth = parseFloat(style.borderTopWidth) || 0;
       const painted = (ownBackground && ownBackground.a > 0.01)
@@ -396,13 +432,15 @@
       }
 
       const localPadding = new Map();
+      const paddingSeen = new Set();
+      const childById = new Map(kids.map(({ entry }) => [entry.id, entry]));
       for (const { item, entry } of kids) {
-        const groupKey = `${entry.tag}:${entry.role}`;
-        if (!localPadding.has(groupKey)) localPadding.set(groupKey, new Map());
-        const group = localPadding.get(groupKey);
         for (const side of ['top', 'right', 'bottom', 'left']) {
           const value = entry.style.padding[side];
           if (value <= 0) continue;
+          const groupKey = `${entry.tag}:${entry.role}:${side}`;
+          if (!localPadding.has(groupKey)) localPadding.set(groupKey, new Map());
+          const group = localPadding.get(groupKey);
           const key = rounded(value);
           const record = group.get(key) || { value: key, count: 0, ids: [], tokens: new Set() };
           record.count += 1;
@@ -415,16 +453,26 @@
         const values = Array.from(group.values()).sort((a, b) => b.count - a.count || a.value - b.value);
         for (let i = 0; i < values.length; i += 1) {
           for (let j = i + 1; j < values.length; j += 1) {
-            if (values[i].count < 2 || values[j].count < 2) continue;
             if (![...values[i].tokens].some((token) => values[j].tokens.has(token))) continue;
+            const one = childById.get(values[i].ids[0]);
+            const two = childById.get(values[j].ids[0]);
+            if (!one || !two) continue;
+            const vertical = Math.min(one.rect.y + one.rect.h, two.rect.y + two.rect.h) - Math.max(one.rect.y, two.rect.y);
+            const horizontal = Math.min(one.rect.x + one.rect.w, two.rect.x + two.rect.w) - Math.max(one.rect.x, two.rect.x);
+            if (vertical <= Math.min(one.rect.h, two.rect.h) * 0.5
+              && horizontal <= Math.min(one.rect.w, two.rect.w) * 0.5) continue;
             const difference = Math.abs(values[i].value - values[j].value);
             if (difference <= 0 || difference > 2) continue;
+            const ids = [...new Set([...values[i].ids, ...values[j].ids])].slice(0, 4);
+            const seenKey = `${ids.slice().sort().join(',')}:${[values[i].value, values[j].value].sort().join(',')}`;
+            if (paddingSeen.has(seenKey)) continue;
+            paddingSeen.add(seenKey);
             flags.push({
               kind: 'near_duplicate_padding',
               confidence: 0.6,
-              element_ids: [...new Set([...values[i].ids, ...values[j].ids])].slice(0, 4),
+              element_ids: ids,
               evidence: { parent: parentId, values_px: [values[i].value, values[j].value], counts: [values[i].count, values[j].count] },
-              message: `${values[i].value}px and ${values[j].value}px padding both repeat`,
+              message: `${values[i].value}px and ${values[j].value}px padding on siblings`,
             });
           }
         }
@@ -444,6 +492,7 @@
     for (let i = 0; i < gapValues.length; i += 1) {
       for (let j = i + 1; j < gapValues.length; j += 1) {
         if (gapValues[i].count < 2 || gapValues[j].count < 2) continue;
+        if (gapValues[i].value < 4 || gapValues[j].value < 4) continue;
         const difference = Math.abs(gapValues[i].value - gapValues[j].value);
         if (difference <= 0 || difference > 1) continue;
         flags.push({
@@ -459,44 +508,49 @@
       }
     }
 
-    for (const value of gapValues) {
-      if (value.count !== 1) continue;
-      const nearest = gapValues.find((other) => other.count >= 3 && Math.abs(other.value - value.value) <= 2);
-      if (!nearest) continue;
-      flags.push({
-        kind: 'spacing_outlier',
-        confidence: 0.5,
-        element_ids: [value.examples[0].a, value.examples[0].b],
-        evidence: { px: value.value, nearest_px: nearest.value, nearest_count: nearest.count },
-        message: `${value.value}px gap next to mostly ${nearest.value}px`,
-      });
-    }
-
     const alignment = [];
     const aligned = new Set();
     for (const [parentId, kids] of children) {
-      const usable = kids.filter(({ entry }) => !entry.style.display.includes('inline')).slice(0, 16);
-      if (usable.length < 3) continue;
-      const edges = { left: [], right: [], center: [] };
-      for (const { entry } of usable) {
-        edges.left.push({ id: entry.id, value: entry.rect.x });
-        edges.right.push({ id: entry.id, value: entry.rect.x + entry.rect.w });
-        edges.center.push({ id: entry.id, value: entry.rect.x + entry.rect.w / 2 });
+      const usable = kids.filter(({ entry }) => !entry.style.display.includes('inline')).slice(0, 32);
+      const groups = new Map();
+      for (const kid of usable) {
+        const key = `${kid.entry.tag}:${kid.entry.role}`;
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(kid);
       }
-      for (const [edge, items] of Object.entries(edges)) {
-        for (const cluster of almostClusters(items)) {
-          const ids = cluster.items.map((item) => item.id);
-          const key = ids.slice().sort().join(',');
-          alignment.push({ parent: parentId, edge, spread_px: px(cluster.spread), element_ids: ids });
-          if (aligned.has(key)) continue;
-          aligned.add(key);
-          flags.push({
-            kind: 'alignment_offset',
-            confidence: clamp(0.55 + cluster.spread * 0.08, 0.55, 0.8),
-            element_ids: cluster.items.map((item) => item.id).slice(0, 4),
-            evidence: { edge, spread_px: px(cluster.spread) },
-            message: `${edge} edges differ by ${px(cluster.spread)}px`,
-          });
+      for (const group of groups.values()) {
+        if (group.length < 3) continue;
+        const byId = new Map(group.map(({ entry }) => [entry.id, entry]));
+        const edges = { left: [], right: [], center: [] };
+        for (const { entry } of group) {
+          edges.left.push({ id: entry.id, value: entry.rect.x });
+          edges.right.push({ id: entry.id, value: entry.rect.x + entry.rect.w });
+          edges.center.push({ id: entry.id, value: entry.rect.x + entry.rect.w / 2 });
+        }
+        for (const [edge, items] of Object.entries(edges)) {
+          for (const cluster of almostClusters(items)) {
+            const ids = cluster.items.map((item) => item.id);
+            const widths = ids.map((id) => byId.get(id).rect.w);
+            if (Math.max(...widths) - Math.min(...widths) > 2) continue;
+            const key = ids.slice().sort().join(',');
+            alignment.push({ parent: parentId, edge, spread_px: px(cluster.spread), element_ids: ids });
+            if (aligned.has(key)) continue;
+            if (edge !== 'center') {
+              const centers = ids.map((id) => {
+                const entry = byId.get(id);
+                return entry.rect.x + entry.rect.w / 2;
+              });
+              if (Math.max(...centers) - Math.min(...centers) < 1) continue;
+            }
+            aligned.add(key);
+            flags.push({
+              kind: 'alignment_offset',
+              confidence: clamp(0.55 + cluster.spread * 0.08, 0.55, 0.8),
+              element_ids: ids.slice(0, 4),
+              evidence: { edge, spread_px: px(cluster.spread) },
+              message: `${edge} edges differ by ${px(cluster.spread)}px`,
+            });
+          }
         }
       }
     }
@@ -505,6 +559,7 @@
     for (const { item, entry } of elements) {
       if (!entry.text || !entry.style.font_size) continue;
       if (item.element.closest('[disabled],[aria-disabled="true"]')) continue;
+      if (hasMediaBehind(item.element)) continue;
       const foreground = parseColor(entry.style.color);
       const background = parseColor(entry.style.background);
       if (!foreground || !background) continue;
@@ -581,27 +636,38 @@
     }
 
     if (window.innerWidth <= 500) {
+      const touchGroups = new Map();
       for (const { item, entry } of elements) {
         if (!entry.interactive || !item.element.matches(TARGETS)) continue;
         if (entry.rect.w >= 24 && entry.rect.h >= 24) continue;
+        const key = `${entry.rect.w}x${entry.rect.h}`;
+        const record = touchGroups.get(key) || { w: entry.rect.w, h: entry.rect.h, count: 0, ids: [] };
+        record.count += 1;
+        if (record.ids.length < 4) record.ids.push(entry.id);
+        touchGroups.set(key, record);
+      }
+      for (const record of touchGroups.values()) {
         flags.push({
           kind: 'small_touch_target',
           confidence: 0.8,
-          element_ids: [entry.id],
-          evidence: { width_px: entry.rect.w, height_px: entry.rect.h, minimum_px: 24 },
-          message: `${entry.rect.w}x${entry.rect.h}px touch target`,
+          element_ids: record.ids,
+          evidence: { width_px: record.w, height_px: record.h, minimum_px: 24, count: record.count },
+          message: `${record.w}x${record.h}px touch target${record.count > 1 ? ` (${record.count} elements)` : ''}`,
         });
       }
     }
 
-    const textElements = elements.filter(({ entry }) => entry.text.length >= 2 && entry.style.display !== 'inline');
+    const textElements = elements
+      .filter(({ entry }) => entry.text.length >= 2 && entry.style.display !== 'inline')
+      .map(({ item, entry }) => ({ item, entry, ink: contentRect(item.element) }))
+      .filter(({ ink }) => ink.w > 1 && ink.h > 1);
     for (let i = 0; i < textElements.length; i += 1) {
       for (let j = i + 1; j < textElements.length; j += 1) {
         const one = textElements[i];
         const two = textElements[j];
         if (one.item.element.contains(two.item.element) || two.item.element.contains(one.item.element)) continue;
-        const a = one.entry.rect;
-        const b = two.entry.rect;
+        const a = one.ink;
+        const b = two.ink;
         const width = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
         const height = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
         if (width <= 0 || height <= 0) continue;

@@ -26,7 +26,8 @@ annotated screenshot.
   (type, color, effective background, padding, gap, border, opacity).
 - `palette[]`: text, background, and border colors with counts and example IDs.
 - `type_scale[]`, `font_weights[]`.
-- `spacing`: adjacent sibling gaps, repeated values, and padding values.
+- `spacing`: adjacent sibling gaps, repeated values, and padding values. The
+  full gap list stays in the JSON; one-off gaps are not flagged.
 - `alignment`: near-aligned sibling edge clusters.
 - `flags[]`: ranked candidates with `confidence`, `element_ids`, `evidence`,
   and a short factual `message`.
@@ -35,9 +36,8 @@ annotated screenshot.
 ## Flags
 
 - `near_duplicate_spacing`: two gap values within 1px both repeat.
-- `spacing_outlier`: a one-off gap within 2px of a repeated value.
-- `near_duplicate_padding`: two padding values within 2px both repeat in the
-  same element type.
+- `near_duplicate_padding`: sibling elements of the same type in the same
+  row/column use padding values within 2px on the same side.
 - `near_duplicate_color`: two used colors within delta-E 3.
 - `low_contrast`: text below WCAG AA for its size and weight, grouped by
   foreground/background pair.
@@ -60,9 +60,9 @@ annotated screenshot.
 
 ## Limits
 
-- Text over images, gradients, and opacity is marked unknown and skipped for
-  contrast. Intentional truncation (`text-overflow: ellipsis`, line-clamp, or
-  `max-height` plus hidden overflow) is not flagged as clipped.
+- Text over images, video, gradients, and opacity is marked unknown and
+  skipped for contrast. Intentional truncation (`text-overflow: ellipsis`,
+  line-clamp, or `max-height` plus hidden overflow) is not flagged as clipped.
 - Shadow DOM and iframes are not measured.
 - Static layout only: no hover, focus, disabled states, motion, or scrolling.
 - Animations and transitions can shift rects; capture a settled state.
