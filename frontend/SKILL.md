@@ -99,8 +99,8 @@ at it.
 Use the skill's `scripts/check_page.py` when Playwright is available. The
 skill header lists its support files. It captures a screenshot, console
 errors, page errors, and failed requests. If Playwright is not available,
-use `browser_view` in snapshot or screenshot mode. Neither one proves a
-click path; script the primary flow or test it manually.
+use your agent's browser tool in snapshot or screenshot mode. Neither one
+proves a click path; script the primary flow or test it manually.
 
 Check at three widths:
 - narrow phone, around 390px;

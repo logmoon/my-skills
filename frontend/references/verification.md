@@ -42,18 +42,11 @@ trusted pages; the outer sandbox is the boundary. Exit code 1 means a page
 error or a failed request; console errors are reported as evidence, not an
 automatic failure.
 
-If Playwright is not available, use `browser_view`:
-
-```text
-browser_view(url="http://127.0.0.1:5173", mode="screenshot")
-browser_view(url="http://127.0.0.1:5173", mode="snapshot")
-```
-
-`snapshot` includes visible text, links, console errors, and failed requests.
-`browser_view` cannot click, so use it for rendering checks and script the
-interaction separately. It reads public pages from chat; localhost is
-available to implementer, verifier, and reviewer jobs. If the chat door
-refuses a local URL, run the check from a job or open a public preview.
+If Playwright is not available, use your agent's browser tool in snapshot or
+screenshot mode. A snapshot includes visible text, links, console errors, and
+failed requests. A snapshot cannot click, so use it for rendering checks and
+script the interaction separately. If the tool cannot reach localhost, run the
+check from a job or open a public preview.
 
 ## 4. Check three widths
 - 390px: phone. Check overflow, fixed bars, touch targets, and stacked
