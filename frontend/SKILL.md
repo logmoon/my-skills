@@ -109,6 +109,11 @@ errors, page errors, and failed requests. If Playwright is not available,
 use your agent's browser tool in snapshot or screenshot mode. Neither one
 proves a click path; script the primary flow or test it manually.
 
+For visual changes, add `--measure`. It writes DOM layout evidence
+(`*.measure.json`) and an annotated screenshot next to each capture. Read the
+summary and top flags before deciding what is wrong, and confirm each flag
+visually. See `references/measurement.md`.
+
 Check at three widths:
 - narrow phone, around 390px;
 - tablet, around 768px;
@@ -125,6 +130,8 @@ Run the audit in `references/consistency.md`:
   token source;
 - list new components and check for duplicates;
 - compare the new screen to its siblings;
+- read the measurement flags for spacing, color, contrast, alignment, and
+  overflow, and fix only what you can confirm;
 - check the state matrix and the three widths;
 - check for nested containers, gradient text, accent sprawl, decorative icons
   or badges, internal labels, duplicate nav, and unsourced metrics;

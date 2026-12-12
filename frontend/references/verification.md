@@ -42,6 +42,11 @@ trusted pages; the outer sandbox is the boundary. Exit code 1 means a page
 error or a failed request; console errors are reported as evidence, not an
 automatic failure.
 
+Add `--measure` for visual changes. It writes `page.measure.json` (or
+`page-<width>.measure.json` for multiple widths) and an annotated screenshot
+next to each capture. Read the summary first; the schema and flag meanings are
+in `measurement.md`.
+
 If Playwright is not available, use your agent's browser tool in snapshot or
 screenshot mode. A snapshot includes visible text, links, console errors, and
 failed requests. A snapshot cannot click, so use it for rendering checks and
@@ -93,8 +98,10 @@ A screenshot is evidence, not decoration. Check:
 - overflow and clipping;
 - whether the screen belongs to the same product as its siblings.
 
-Do not accept "it looks fine" without looking. Do not accept a screenshot as
-proof of a click path.
+If you ran with `--measure`, read the flags and the annotated screenshot.
+Treat flags as candidates: confirm them visually or in the DOM before
+changing code. Do not accept "it looks fine" without looking. Do not accept a
+screenshot as proof of a click path.
 
 ## 8. Definition of done
 - Check and build pass.
@@ -104,5 +111,6 @@ proof of a click path.
 - The primary path works by mouse and keyboard.
 - The empty, loading, error, and success states are covered.
 - The screenshot review found no unexplained drift.
+- Measurement flags were triaged, not ignored or blindly applied.
 
 If a check cannot be run, say which one and why. Do not claim it passed.

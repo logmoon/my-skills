@@ -7,9 +7,16 @@ Usage:
       --width 390 --width 768 --width 1440 \
       --screenshot /tmp/opencode/page.png
 
+  python check_page.py --url http://127.0.0.1:5173 --measure
+
 The script prints JSON. It uses Chromium with --no-sandbox so it also works
 inside a container or a bubblewrap sandbox. It does not click or submit
 anything; script those flows separately.
+
+With --measure it also writes DOM layout evidence next to each screenshot
+(`page.measure.json`, or `page-<width>.measure.json` for multiple widths) and,
+when there are findings, an annotated screenshot
+(`page.annotated.png` or `page-<width>.annotated.png`).
 """
 
 from __future__ import annotations
@@ -18,6 +25,9 @@ import argparse
 import json
 import sys
 from pathlib import Path
+
+SCRIPT_DIR = Path(__file__).resolve().parent
+MEASURE_JS = SCRIPT_DIR / "measure_page.js"
 
 try:
     from playwright.sync_api import TimeoutError as PlaywrightTimeout
@@ -59,6 +69,9 @@ def _parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--viewport-only", dest="full_page", action="store_false",
         help="Capture only the viewport")
+    parser.add_argument(
+        "--measure", action="store_true",
+        help="Write DOM layout evidence and an annotated screenshot")
     return parser.parse_args()
 
 
@@ -83,9 +96,20 @@ def main() -> int:
     page_errors: list[str] = []
     failed: list[str] = []
     screenshots: list[str] = []
+    measurements: list[dict] = []
     final_url = ""
     title = ""
     selector_text = ""
+
+    measure_js = ""
+    if args.measure:
+        try:
+            measure_js = MEASURE_JS.read_text(encoding="utf-8")
+        except OSError as error:
+            print(
+                f"check_page.py: cannot read {MEASURE_JS}: {error}",
+                file=sys.stderr)
+            return 2
 
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(
@@ -127,6 +151,60 @@ def main() -> int:
                     page.screenshot(path=str(target),
                                     full_page=bool(args.full_page))
                     screenshots.append(str(target))
+
+                    if args.measure:
+                        try:
+                            page.evaluate(measure_js)
+                            evidence = page.evaluate(
+                                "(options) => window.__mySkillsMeasure(options)",
+                                {"maxElements": 250})
+                            if not isinstance(evidence, dict):
+                                raise RuntimeError(
+                                    "measure_page.js returned no evidence")
+                            evidence["requested_width"] = width
+                            evidence["screenshot"] = str(target)
+                            evidence["annotated"] = None
+
+                            if evidence.get("flags"):
+                                try:
+                                    page.evaluate(
+                                        "(data) => window.__mySkillsAnnotate(data)",
+                                        {"elements": evidence.get("elements", []),
+                                         "flags": evidence.get("flags", [])})
+                                    annotated = target.with_name(
+                                        f"{target.stem}.annotated"
+                                        f"{target.suffix or '.png'}")
+                                    page.screenshot(
+                                        path=str(annotated),
+                                        full_page=bool(args.full_page))
+                                    evidence["annotated"] = str(annotated)
+                                except Exception as error:  # noqa: BLE001
+                                    console.append(
+                                        f"warning: annotation failed at "
+                                        f"{width}px: {error}")
+                                finally:
+                                    try:
+                                        page.evaluate(
+                                            "() => window.__mySkillsClearAnnotation()")
+                                    except Exception:  # noqa: BLE001
+                                        pass
+
+                            measure_path = target.with_name(
+                                f"{target.stem}.measure.json")
+                            measure_path.write_text(
+                                json.dumps(
+                                    evidence, indent=2, sort_keys=True),
+                                encoding="utf-8")
+                            measurements.append({
+                                "width": width,
+                                "file": str(measure_path),
+                                "annotated": evidence["annotated"],
+                                "summary": evidence.get("summary", {}),
+                                "flags": evidence.get("flags", [])[:8],
+                            })
+                        except Exception as error:  # noqa: BLE001
+                            page_errors.append(
+                                f"measurement failed at {width}px: {error}")
                 except Exception as error:  # noqa: BLE001 - report, do not crash
                     page_errors.append(
                         f"{type(error).__name__} at {width}px: {error}")
@@ -146,6 +224,8 @@ def main() -> int:
         "failed_requests": _unique(failed),
         "selector_text": selector_text,
     }
+    if args.measure:
+        result["measurements"] = measurements
     print(json.dumps(result, indent=2, sort_keys=True))
     return 0 if not page_errors and not failed else 1
 
