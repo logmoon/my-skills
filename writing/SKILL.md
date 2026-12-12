@@ -1,19 +1,23 @@
 ---
 name: writing
-description: "Write or edit docs, READMEs, commit and PR messages, emails, posts, UI copy, and error messages in plain, specific language. Use when the output is prose for a reader, not an assistant's chat voice."
+description: "Write or edit docs, READMEs, commit messages, PR descriptions and review write-ups, emails, posts, UI copy, and error messages in plain, specific language. Use when the output is prose for a reader, not an assistant's chat voice."
 tags: [writing, docs, copy, communication]
 ---
 
 # writing
 
 ## When to use
-The deliverable is prose for a reader: a README, a design doc, a commit or
-PR message, an email, a post, UI copy, an error message, or a report.
+The deliverable is prose for a reader: a README, a design doc, a commit
+message, a PR description or review write-up, an email, a post, UI copy, an
+error message, or a report.
 
 This does not own an assistant's chat voice. A project-specific voice guide
 wins for chat. When writing in someone's voice, match their samples and the
 target surface. For visual hierarchy or layout, use `design`; this skill owns
 the words.
+
+## Requirements
+- No runtime dependencies.
 
 ## 1. Name the reader and the job
 - Who reads this?
@@ -67,7 +71,10 @@ write a page.
 ## 6. Match the surface
 - **README:** what it is, why it exists, install, run, configure, verify.
 - **Commit:** imperative subject, why in the body, one logical change.
-- **PR:** what changed, why, how it was tested, risk, screenshots if visual.
+- **PR:** problem, what changed by file or module, verification, and reviewer
+  notes. See `references/pr.md`.
+- **Review write-up:** findings by severity, what was verified, and the
+  disposition at the end. See `references/pr.md`.
 - **Email:** subject with the ask, one clear request, deadline, next step.
 - **Post:** one idea, a concrete opening, no throat-clearing, no engagement
   bait.

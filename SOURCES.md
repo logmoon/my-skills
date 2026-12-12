@@ -15,8 +15,6 @@ verbatim.
 | `code-review` | Superpowers review skills (MIT), Sentry-style review practice, OWASP guidance, Vercel interface rules | Review axes, severity, and evidence format; original prose |
 | `writing` | Vercel writing guidelines, plain-writing guidance, Strunk's rules (public domain) | Principles and surface rules; original prose |
 
-`exam-revision-guide` is an original procedure.
-
 ## Merge rules
 
 - One owner per trigger. Overlapping sources were merged, not stacked.

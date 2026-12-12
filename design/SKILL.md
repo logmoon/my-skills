@@ -17,6 +17,12 @@ system, and the audience decide. If the brief names a reference, palette, or
 font, follow it exactly. For the prose itself, `writing` owns the rules; this
 skill decides what the interface needs to say and where it sits.
 
+## Requirements
+- No runtime dependencies.
+- A browser or screenshot tool is useful for the post-build critique. Without
+  one, inspect the rendered output in the agent's preview and say what was not
+  seen at other widths.
+
 ## Decide before you decorate
 1. Name the audience and the one job of the surface. If you cannot state the
    job in one sentence, the surface is not ready to design.

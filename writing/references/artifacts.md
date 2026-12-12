@@ -45,23 +45,10 @@ Subject under ~72 characters, imperative, no period. One logical change per
 commit. The body explains why, not what the diff already shows.
 
 ## Pull request
-```
-## What
-The change in two or three sentences.
 
-## Why
-The problem or the request. Link the issue if there is one.
-
-## How
-The approach and the main decision. Note the alternative you rejected if it
-matters.
-
-## Test
-The commands you ran and the result. Screenshots for visual changes.
-
-## Risk
-What could break, what is not covered, and how to roll back.
-```
+Use `pr.md`. Structure: Problem -> What this does -> Verification -> Reviewer
+notes. Bug fixes add Root cause; deploy steps add Deployment. Small changes
+can be a couple of sentences plus a `Changes:` list.
 
 ## Email
 ```

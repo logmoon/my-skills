@@ -17,6 +17,13 @@ open, load `design` first. If the surface is a landing or marketing page,
 load `design` and follow its landing-page reference. If the work is a diff
 review rather than a build, load `code-review` and use its UI section.
 
+## Requirements
+- No required runtime for the procedure.
+- `scripts/check_page.py` needs Python 3.10+ and Playwright with Chromium:
+  `pip install playwright && playwright install chromium`.
+- Without Playwright, use the agent's browser tool. The skill still applies,
+  but the script's exact console and network evidence is unavailable.
+
 ## 1. Find the system before writing UI
 Read the project, not a template:
 - the package manifest and README for the stack, dev command, and build

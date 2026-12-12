@@ -15,6 +15,11 @@ This skill is stack-agnostic. Detect the language and framework from the
 repo, then follow its conventions. If the change is only UI, use `frontend`.
 If something is broken, use `debugging` first.
 
+## Requirements
+- The project's runtime, package manager, and database or migration tools.
+- A way to run the app and its tests locally. If a service is unavailable, use
+  a container or a stub, and say what was not exercised.
+
 ## 1. Read the existing shape
 - package manifest, README, and run/test commands;
 - existing routes, handlers, commands, or workers;

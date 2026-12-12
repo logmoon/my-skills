@@ -14,6 +14,12 @@ when the cause looks obvious. The obvious cause is often a symptom.
 If the task is a code review rather than a repair, use `code-review`. If the
 task is a new feature, use `backend` or `frontend`.
 
+## Requirements
+- The project's runtime and test command.
+- Optional: a debugger, profiler, or access to logs. If a tool is missing,
+  reproduce with the closest available evidence and state what was not
+  verified.
+
 ## The rule
 Do not change code until you can explain the failure with evidence. A fix
 without a cause is a guess, and a guess that happens to work leaves the real
