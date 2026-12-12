@@ -46,7 +46,7 @@ If Playwright is not available, use your agent's browser tool in snapshot or
 screenshot mode. A snapshot includes visible text, links, console errors, and
 failed requests. A snapshot cannot click, so use it for rendering checks and
 script the interaction separately. If the tool cannot reach localhost, run the
-check from a job or open a public preview.
+check from a separate session or open a public preview.
 
 ## 4. Check three widths
 - 390px: phone. Check overflow, fixed bars, touch targets, and stacked
